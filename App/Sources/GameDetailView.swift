@@ -37,6 +37,7 @@ struct GameDetailView: View {
     @State private var pickedROM: PickedROM?
     @State private var emulatorSettings = EmulatorSettings()
     @State private var showingHistory = false
+    @State private var showingReviewNotes = false
     /// Each present ROM file's created and modified dates, by ROM id, read from disk.
     /// Each present ROM's files on disk, read off the main thread.
     @State private var romFiles: [Int64: [ROMFileInfo]] = [:]
@@ -134,8 +135,9 @@ struct GameDetailView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Mine").font(FactStyle.label).foregroundStyle(.secondary)
                             RatingEditor(
-                                rating: game.rating, hasHistory: !history.isEmpty,
-                                set: { rating in save { try $0.setRating(id, rating) } }, showHistory: { showingHistory = true })
+                                rating: game.rating, hasHistory: !history.isEmpty, hasReviewNotes: game.reviewNotes != nil,
+                                set: { rating in save { try $0.setRating(id, rating) } }, showHistory: { showingHistory = true },
+                                showReviewNotes: { showingReviewNotes = true })
                         }
                         CommunityScores(
                             igdbPlayers: facts.playerScore, launchBoxPlayers: launchBoxScore, critics: facts.criticScore,
@@ -329,6 +331,9 @@ struct GameDetailView: View {
         }
         .sheet(isPresented: $showingHistory) {
             RatingHistorySheet(history: history) { entry in save { try $0.deleteRatingEntry(entry.id) } }
+        }
+        .sheet(isPresented: $showingReviewNotes) {
+            ReviewNotesSheet(name: game.name, notes: game.reviewNotes ?? "") { notes in save { try $0.setReviewNotes(id, notes) } }
         }
         .sheet(item: $editing) { edit in
             PlaythroughSheet(services: services, game: id, edit: edit) {

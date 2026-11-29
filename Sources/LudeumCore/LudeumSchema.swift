@@ -812,6 +812,11 @@ enum LudeumSchema {
                     """)
             try keepTimestamps(db, on: "playthrough")
         }
+        // A Game can have Review notes, written from beside its Rating.
+        migrator.registerMigration("v49 review notes") { db in
+            try db.alter(table: "game") { t in t.add(column: "reviewNotes", .text) }
+            try keepTimestamps(db, on: "game")
+        }
         return migrator
     }
 

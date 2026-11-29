@@ -43,6 +43,21 @@ import Testing
         #expect(try h.journal.game(id).highlightNote == nil)
     }
 
+    @Test func keepsReviewNotesUntilTheyAreCleared() throws {
+        let h = try LudeumHarness()
+        let id = try h.addGame("Super Metroid")
+        #expect(try h.journal.game(id).reviewNotes == nil)
+
+        try h.journal.setReviewNotes(id, "  The map is the best in the series.\n\nMaridia drags.  ")
+        try h.reopen()
+
+        #expect(try h.journal.game(id).reviewNotes == "The map is the best in the series.\n\nMaridia drags.")
+
+        try h.journal.setReviewNotes(id, " \n ")
+
+        #expect(try h.journal.game(id).reviewNotes == nil)
+    }
+
     @Test func refusesASecondGameWithTheSameIGDBLinkOnOnePlatform() throws {
         let h = try LudeumHarness()
         try h.journal.addPlatform(id: 19, name: "Super Nintendo Entertainment System")

@@ -47,6 +47,8 @@ public struct Game: Sendable, Equatable {
     public let name: String
     /// What I want to see first on its page; nil when there's none.
     public let highlightNote: String?
+    /// What I'd say of it in a review; nil when there are none.
+    public let reviewNotes: String?
     public let childhood: Bool
     /// Want to buy (ADR 0043): I don't own it yet and mean to. A flag beside the Intent, not one of its values.
     public let wantToBuy: Bool
@@ -150,6 +152,15 @@ public final class LudeumStore: Sendable {
         }
     }
 
+    /// Trimmed; blank ones clear them.
+    public func setReviewNotes(_ id: GameID, _ notes: String?) throws {
+        let notes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try db.write { db in
+            try db.execute(
+                sql: "UPDATE game SET reviewNotes = ? WHERE id = ?", arguments: [notes?.isEmpty == false ? notes : nil, id])
+        }
+    }
+
     public func game(_ id: GameID) throws -> Game {
         try db.read { db in
             let row = try Row.fetchOne(
@@ -165,7 +176,8 @@ public final class LudeumStore: Sendable {
             guard let row else { throw LudeumError.gameNotFound }
             return Game(
                 id: row["id"], platformId: row["platformId"], igdbGameId: row["igdbGameId"],
-                name: row["displayName"], highlightNote: row["highlightNote"], childhood: row["childhood"],
+                name: row["displayName"], highlightNote: row["highlightNote"], reviewNotes: row["reviewNotes"],
+                childhood: row["childhood"],
                 wantToBuy: row["wantToBuy"], intent: (row["intent"] as String?).flatMap(Intent.init(rawValue:)),
                 intentSetAt: row["intentSetAt"],
                 rating: (row["currentRating"] as Int?).flatMap { Rating(tenths: $0) },

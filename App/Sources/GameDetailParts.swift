@@ -331,13 +331,56 @@ struct RatingHistorySheet: View {
     }
 }
 
+/// A Game's Review notes, written in one big text area. Blank ones clear them.
+struct ReviewNotesSheet: View {
+    let name: String
+    let save: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var notes: String
+
+    init(name: String, notes: String, save: @escaping (String) -> Void) {
+        self.name = name
+        self.save = save
+        _notes = State(initialValue: notes)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Review notes").font(.headline)
+                Text(name).font(.subheadline).foregroundStyle(.secondary)
+            }
+            TextEditor(text: $notes)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(.background, in: .rect(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Done") {
+                    save(notes)
+                    dismiss()
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+            }
+        }
+        .padding()
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 360, idealHeight: 420)
+    }
+}
+
 /// The current Rating, big and coloured, edited in place: click it (or "Unrated"), type, Return.
-/// An empty field clears it. The clock opens the Rating history.
+/// An empty field clears it. The clock opens the Rating history, and the bubble its Review notes: solid when it has
+/// some, faint when it has none.
 struct RatingEditor: View {
     let rating: Rating?
     let hasHistory: Bool
+    let hasReviewNotes: Bool
     let set: (Rating?) -> Void
     let showHistory: () -> Void
+    let showReviewNotes: () -> Void
     @State private var editing = false
     @State private var text = ""
     @State private var invalid = false
@@ -371,6 +414,9 @@ struct RatingEditor: View {
                 Button("Rating history", systemImage: "clock.arrow.circlepath", action: showHistory)
                     .labelStyle(.iconOnly).buttonStyle(.hover).help("Rating history")
             }
+            Button("Review notes", systemImage: "text.bubble.fill", action: showReviewNotes)
+                .labelStyle(.iconOnly).buttonStyle(.hover).opacity(hasReviewNotes ? 1 : 0.3)
+                .help(hasReviewNotes ? "Review notes" : "Write Review notes")
         }
     }
 

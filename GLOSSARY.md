@@ -135,6 +135,10 @@ _Avoid_: Wishlist
 A Game with a Playthrough in progress, whatever its Intent.
 _Avoid_: Current, in progress (for a Game)
 
+**Review notes**:
+What I'd say of a Game in a review: free text, written from the icon beside its Rating, which is solid when it has some and faint when it has none. A Game has at most one set, with no history; clearing the text removes them. A Bundle has none. Nothing to do with the Review queue.
+_Avoid_: Review (alone), comments
+
 **Childhood**:
 A flag on a Game meaning I played it as a child, at some unknown time.
 _Avoid_: Childhood Played
