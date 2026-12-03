@@ -817,6 +817,11 @@ enum LudeumSchema {
             try db.alter(table: "game") { t in t.add(column: "reviewNotes", .text) }
             try keepTimestamps(db, on: "game")
         }
+        // A Game can be set to Own scores only, so its players' scores are never its Original's, borrowed.
+        migrator.registerMigration("v50 own scores only") { db in
+            try db.alter(table: "game") { t in t.add(column: "ownScoresOnly", .boolean).notNull().defaults(to: false) }
+            try keepTimestamps(db, on: "game")
+        }
         return migrator
     }
 

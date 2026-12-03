@@ -30,13 +30,13 @@ extension Array where Element == LibraryRow {
 
 extension [LibraryRow] {
     /// The rows with IGDB's release year and players' score filled in from the facts, and LaunchBox's players' score
-    /// (`launchBox`, by Game).
+    /// (`launchBox`, by Game). IGDB's is the Original's, borrowed, where the Game's own are too few.
     public func withIGDBFacts(_ facts: [Int64: GameFacts], launchBox: [GameID: CommunityScore] = [:]) -> [LibraryRow] {
         map { row in
             var row = row
             let f = row.igdbGameId.flatMap { facts[$0] }
             row.releaseYear = f?.releaseYear
-            row.igdbPlayerScore = f?.playerScore
+            row.igdbPlayerScore = f?.playerScore(ownOnly: row.ownScoresOnly)
             row.launchBoxPlayerScore = launchBox[row.id]
             return row
         }
@@ -67,7 +67,8 @@ extension LudeumStore {
     /// The Library with the IGDB facts applied: the filter's genre, theme, franchise, series and
     /// company, and a search that also matches the Game's companies, franchises and series. It stops
     /// early with `CancellationError` when its task is cancelled (a newer search replaced it). The players' sorts are
-    /// by IGDB's players' score or LaunchBox's (`launchBox`, by Game), each ranking only one with 10 or more ratings.
+    /// by IGDB's players' score or LaunchBox's (`launchBox`, by Game), each ranking only one with 10 or more ratings,
+    /// a Borrowed score like a Game's own.
     public func library(
         _ filter: LibraryFilter, sort: LibrarySort, ascending: Bool, facts: [Int64: GameFacts],
         launchBox: [GameID: CommunityScore] = [:]

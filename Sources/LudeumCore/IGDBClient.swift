@@ -437,7 +437,9 @@ public final class IGDBClient: Sendable {
     }
 
     /// Everything on the game, with the game's own sub-records expanded inline.
-    /// Other games (similar, remakes, ports…) are referenced by id and name only.
+    /// Other games (similar, remakes, ports…) are referenced by id and name only, but for what it's a version of
+    /// (`parent_game`, `version_parent`), whose players' score, platforms and first release come too: a Game with few
+    /// ratings borrows its Original's score (`IGDBGame.original`).
     static let gameFields = [
         "*",
         "cover.*", "screenshots.*", "artworks.*", "videos.*", "websites.*",
@@ -448,6 +450,10 @@ public final class IGDBClient: Sendable {
         "age_ratings.*", "platforms.*", "game_engines.*",
         "similar_games.name", "remakes.name", "remasters.name", "ports.name", "forks.name",
         "dlcs.name", "expansions.name", "standalone_expansions.name", "expanded_games.name",
-        "bundles.name", "parent_game.name", "version_parent.name",
+        "bundles.name",
+        "parent_game.name", "parent_game.rating", "parent_game.rating_count", "parent_game.platforms",
+        "parent_game.first_release_date",
+        "version_parent.name", "version_parent.rating", "version_parent.rating_count", "version_parent.platforms",
+        "version_parent.first_release_date",
     ].joined(separator: ",")
 }

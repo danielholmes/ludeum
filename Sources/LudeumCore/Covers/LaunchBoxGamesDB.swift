@@ -136,20 +136,36 @@ public final class LaunchBoxGamesDB: Sendable {
 
     /// LaunchBox's community rating for each of `games`, its LaunchBox players' score: that of the
     /// one game matched by title as for its Screenshots, by the Game's names, else (only once they match nothing) IGDB's
-    /// alternative names for it. A Game whose game has no ratings, or that matches nothing, is absent.
+    /// alternative names for it. A Game whose game has no ratings, or that matches nothing, is absent, unless it borrows
+    /// its Original's (`CommunityScore.shown`): that of the one game the Original's name finds on the Platforms IGDB has
+    /// it on (the Game's own when IGDB names none), the one released nearest the Original's year, then the shortest
+    /// name, then the most rated.
     public func playerScores(_ games: [GameID: LaunchBoxLookup]) throws -> [GameID: CommunityScore] {
         try cache.db.read { db in
             var scores: [GameID: CommunityScore] = [:]
             for (game, lookup) in games {
-                guard let platforms = Self.platforms[lookup.platform] else { continue }
+                var own: CommunityScore?
                 for titles in [lookup.titles, lookup.alternatives] where !titles.isEmpty {
-                    let found = try Self.matches(db, platforms: platforms, titles: titles)
+                    let found = try Self.matches(db, platforms: Self.platforms[lookup.platform] ?? [], titles: titles)
                     guard let best = found.min(by: { Self.rank($0, lookup.year) < Self.rank($1, lookup.year) }) else { continue }
-                    if let rating = best.rating, best.ratingCount > 0 {
-                        scores[game] = CommunityScore(score: rating * 20, count: best.ratingCount, source: .launchBox)
-                    }
+                    own = best.score
                     break
                 }
+                var originals: CommunityScore?
+                // Looked for only when it could be borrowed.
+                if let original = lookup.original, (own?.count ?? 0) < CommunityScore.reliableCount {
+                    let on = original.platforms.isEmpty ? [lookup.platform] : original.platforms
+                    let platforms = on.flatMap { Self.platforms[$0] ?? [] }
+                    originals = try Self.matches(db, platforms: platforms, titles: [original.name])
+                        .min { a, b in
+                            func rank(_ match: LaunchBoxGameMatch) -> (Int, Int, Int, Int, Int) {
+                                let (own, years, length, id) = Self.rank(match, original.releaseYear)
+                                return (own, years, length, -match.ratingCount, id)
+                            }
+                            return rank(a) < rank(b)
+                        }?.score
+                }
+                scores[game] = .shown(own: own, originals: originals, named: lookup.original?.name ?? "")
             }
             return scores
         }
@@ -339,6 +355,12 @@ struct LaunchBoxGameMatch: Sendable {
     /// 0–5, from `ratingCount` ratings.
     let rating: Double?
     let ratingCount: Int
+
+    /// Its community rating out of 100; nil with no ratings.
+    var score: CommunityScore? {
+        guard let rating, ratingCount > 0 else { return nil }
+        return CommunityScore(score: rating * 20, count: ratingCount, source: .launchBox)
+    }
 }
 
 /// What a Game is found in LaunchBox by, for its LaunchBox players' score: its Platform, its names (the one shown, IGDB's and its
@@ -348,12 +370,16 @@ public struct LaunchBoxLookup: Sendable, Equatable {
     public let titles: [String]
     public let alternatives: [String]
     public let year: Int?
+    /// Its Original, whose score it borrows when its own has too few ratings; nil with none, or for a Game set to Own
+    /// scores only.
+    public let original: Original?
 
-    public init(platform: Int64, titles: [String], alternatives: [String] = [], year: Int? = nil) {
+    public init(platform: Int64, titles: [String], alternatives: [String] = [], year: Int? = nil, original: Original? = nil) {
         self.platform = platform
         self.titles = titles
         self.alternatives = alternatives.filter { !titles.contains($0) }
         self.year = year
+        self.original = original
     }
 }
 

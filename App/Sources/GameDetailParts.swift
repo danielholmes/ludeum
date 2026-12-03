@@ -232,12 +232,15 @@ struct HighlightNote: View {
 struct EditGameSheet: View {
     let services: Services
     let game: Game
+    /// Its Original's name, when it has one to borrow players' scores from.
+    var original: String? = nil
     let canLink: Bool
     let link: () -> Void
     let delete: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var nameOverride = ""
     @State private var highlightNote = ""
+    @State private var ownScoresOnly = false
     @State private var error: String?
 
     var body: some View {
@@ -249,6 +252,15 @@ struct EditGameSheet: View {
             }
             Section("Cover") {
                 CoverEditor(services: services, game: game.id, name: game.name)
+            }
+            if let original, !game.isBundle {
+                Section {
+                    Toggle("Own scores only", isOn: $ownScoresOnly)
+                    Text(
+                        "Never show \(original)'s players' scores as this Game's. They're borrowed when this has fewer than 10 ratings and \(original) has more."
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                }
             }
             if canLink {
                 Section {
@@ -276,6 +288,7 @@ struct EditGameSheet: View {
         .onAppear {
             nameOverride = (try? services.journal?.nameOverride(game.id)) ?? nil ?? ""
             highlightNote = game.highlightNote ?? ""
+            ownScoresOnly = game.ownScoresOnly
         }
     }
 
@@ -295,6 +308,10 @@ struct EditGameSheet: View {
             }
             if highlightNote.trimmed != (game.highlightNote ?? "") {
                 try services.journal?.setHighlightNote(game.id, highlightNote)
+                services.changes.changed()
+            }
+            if ownScoresOnly != game.ownScoresOnly {
+                try services.journal?.setOwnScoresOnly(game.id, ownScoresOnly)
                 services.changes.changed()
             }
             dismiss()
@@ -452,7 +469,7 @@ func readableVersion(_ version: String?) -> String? {
 
 /// Others' scores beside mine: IGDB's players', LaunchBox's players' (on Game detail) and IGDB's critics', each on its
 /// own, as IGDB's and LaunchBox's players can differ a lot, and each with how many it averages, so a score from a
-/// handful of ratings reads as the guess it is.
+/// handful of ratings reads as the guess it is. A players' score borrowed from the Game's Original names it.
 struct CommunityScores: View {
     let igdbPlayers: CommunityScore?
     var launchBoxPlayers: CommunityScore? = nil
@@ -475,7 +492,9 @@ struct CommunityScores: View {
         Group {
             if stacked {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(title) · \(s.count)").font(FactStyle.label).foregroundStyle(.secondary)
+                    // A Borrowed score says whose it is: "IGDB · 603 of Resident Evil 2".
+                    Text("\(title) · \(s.count)\(s.borrowedFrom.map { " of \($0)" } ?? "")").font(FactStyle.label)
+                        .foregroundStyle(.secondary).lineLimit(1)
                     Text(ratingText(s.rating)).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(ratingColor(s.rating))
                 }

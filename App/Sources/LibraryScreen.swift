@@ -242,13 +242,14 @@ struct LibraryScreen: View {
     }
 }
 
-/// A Library row's IGDB or LaunchBox players' score, greyed when it's from too few ratings to rank by.
+/// A Library row's IGDB or LaunchBox players' score, greyed when it's from too few ratings to rank by, and in italics
+/// when it's borrowed from the Game's Original, which its help names.
 private struct PlayersScoreCell: View {
     let score: CommunityScore?
 
     var body: some View {
         if let score {
-            Text(ratingText(score.rating)).foregroundStyle(score.isReliable ? .primary : .tertiary)
+            Text(ratingText(score.rating)).italic(score.borrowedFrom != nil).foregroundStyle(score.isReliable ? .primary : .tertiary)
                 .help(score.countText("player rating") + (score.isReliable ? "" : ". Too few to rank by"))
         }
     }

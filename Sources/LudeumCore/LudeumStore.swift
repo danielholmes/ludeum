@@ -50,6 +50,8 @@ public struct Game: Sendable, Equatable {
     /// What I'd say of it in a review; nil when there are none.
     public let reviewNotes: String?
     public let childhood: Bool
+    /// Own scores only: its players' scores are never its Original's, borrowed.
+    public let ownScoresOnly: Bool
     /// Want to buy (ADR 0043): I don't own it yet and mean to. A flag beside the Intent, not one of its values.
     public let wantToBuy: Bool
     public let intent: Intent?
@@ -161,6 +163,13 @@ public final class LudeumStore: Sendable {
         }
     }
 
+    /// Whether its players' scores are only ever its own, never its Original's borrowed.
+    public func setOwnScoresOnly(_ id: GameID, _ ownScoresOnly: Bool) throws {
+        try db.write { db in
+            try db.execute(sql: "UPDATE game SET ownScoresOnly = ? WHERE id = ?", arguments: [ownScoresOnly, id])
+        }
+    }
+
     public func game(_ id: GameID) throws -> Game {
         try db.read { db in
             let row = try Row.fetchOne(
@@ -177,7 +186,7 @@ public final class LudeumStore: Sendable {
             return Game(
                 id: row["id"], platformId: row["platformId"], igdbGameId: row["igdbGameId"],
                 name: row["displayName"], highlightNote: row["highlightNote"], reviewNotes: row["reviewNotes"],
-                childhood: row["childhood"],
+                childhood: row["childhood"], ownScoresOnly: row["ownScoresOnly"],
                 wantToBuy: row["wantToBuy"], intent: (row["intent"] as String?).flatMap(Intent.init(rawValue:)),
                 intentSetAt: row["intentSetAt"],
                 rating: (row["currentRating"] as Int?).flatMap { Rating(tenths: $0) },

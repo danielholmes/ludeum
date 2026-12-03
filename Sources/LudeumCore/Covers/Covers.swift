@@ -88,15 +88,17 @@ extension LudeumStore {
     }
 
     /// What every Game is found in LaunchBox by for its LaunchBox players' score, as its Box art is but for Regions: its names,
-    /// then IGDB's alternative names for it, near IGDB's release year, both from `facts` (by IGDB game id).
+    /// then IGDB's alternative names for it, near IGDB's release year, both from `facts` (by IGDB game id), with its
+    /// Original from them to borrow from, unless it's set to Own scores only.
     public func launchBoxLookups(facts: [Int64: GameFacts]) throws -> [GameID: LaunchBoxLookup] {
         try db.read { db in
             var lookups: [GameID: LaunchBoxLookup] = [:]
-            for row in try Row.fetchAll(db, sql: "SELECT id, platformId, name, nameOverride, igdbName, igdbGameId FROM game") {
+            let sql = "SELECT id, platformId, name, nameOverride, igdbName, igdbGameId, ownScoresOnly FROM game"
+            for row in try Row.fetchAll(db, sql: sql) {
                 let f = (row["igdbGameId"] as Int64?).flatMap { facts[$0] }
                 lookups[row["id"]] = LaunchBoxLookup(
                     platform: row["platformId"], titles: Self.titles(row), alternatives: f?.alternativeNames ?? [],
-                    year: f?.releaseYear)
+                    year: f?.releaseYear, original: row["ownScoresOnly"] ? nil : f?.original)
             }
             return lookups
         }
@@ -105,7 +107,9 @@ extension LudeumStore {
     /// One Game's `launchBoxLookups`, with its IGDB `facts`.
     public func launchBoxLookup(_ game: GameID, facts: GameFacts) throws -> LaunchBoxLookup {
         let row = try boxArtLookup(game)
-        return LaunchBoxLookup(platform: row.platform, titles: row.titles, alternatives: facts.alternativeNames, year: facts.releaseYear)
+        return LaunchBoxLookup(
+            platform: row.platform, titles: row.titles, alternatives: facts.alternativeNames, year: facts.releaseYear,
+            original: try self.game(game).ownScoresOnly ? nil : facts.original)
     }
 
     /// A Game's names, each once: the one shown, then IGDB's, then its own.

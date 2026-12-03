@@ -17,7 +17,8 @@ public struct GameFacts: Sendable, Equatable {
     public var companies: Set<String> { Set(credits.map(\.name)) }
     /// Reference and store pages, most useful first (social media left out).
     public let links: [GameLink]
-    /// IGDB's players' score, and IGDB's average of critics' reviews. LaunchBox's players' score is found apart
+    /// IGDB's players' score, the game's own (the one a Game goes by can be its Original's, borrowed:
+    /// `playerScore(ownOnly:)`), and IGDB's average of critics' reviews. LaunchBox's players' score is found apart
     /// (`LaunchBoxGamesDB.playerScores`) and shown beside IGDB's, never combined with it.
     public let playerScore: CommunityScore?
     public let criticScore: CommunityScore?
@@ -39,6 +40,15 @@ public struct GameFacts: Sendable, Equatable {
     public var expansionIDs: [Int] = []
     /// IGDB's other names for it, which LaunchBox is looked in by once the Game's own find nothing.
     public var alternativeNames: [String] = []
+    /// What it's a version of, when it's one.
+    public var original: Original? = nil
+
+    /// The IGDB players' score a Game linked to it goes by: its own, or its Original's borrowed
+    /// (`CommunityScore.shown`), which a Game set to Own scores only (`ownOnly`) never does.
+    public func playerScore(ownOnly: Bool) -> CommunityScore? {
+        guard !ownOnly, let original else { return playerScore }
+        return .shown(own: playerScore, originals: original.playerScore, named: original.name)
+    }
 
     public init(
         genres: [String], themes: [String], franchises: [String] = [], series: [String] = [], credits: [CompanyCredit] = [],
@@ -58,6 +68,27 @@ public struct GameFacts: Sendable, Equatable {
     }
 
     public static let none = GameFacts(genres: [], themes: [], screenshots: [])
+}
+
+/// A game's Original: the IGDB game it's an edition of (IGDB's `version_parent`), else the one it's a port, a
+/// remaster or an expanded version of (`parent_game`), as its own record says of it. A remake has none, being another
+/// game, nor has an Expansion, which has a Base game.
+public struct Original: Sendable, Equatable {
+    public let id: Int
+    public let name: String
+    /// IGDB's players' score for it; nil with no ratings, or in a record fetched before it was asked for.
+    public let playerScore: CommunityScore?
+    /// The IGDB Platforms it's on, and the year of its first release: what LaunchBox's score for it is found by.
+    public let platforms: [Int64]
+    public let releaseYear: Int?
+
+    public init(id: Int, name: String, playerScore: CommunityScore? = nil, platforms: [Int64] = [], releaseYear: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.playerScore = playerScore
+        self.platforms = platforms
+        self.releaseYear = releaseYear
+    }
 }
 
 /// IGDB's time to beat, in seconds: rushing, a normal playthrough, and 100%.
@@ -85,11 +116,25 @@ public struct CommunityScore: Sendable, Equatable {
     public let score: Double
     public let count: Int
     public let source: ScoreSource
+    /// The name of the Original whose score it is, when it's a Borrowed score; nil for a game's own.
+    public let borrowedFrom: String?
 
-    public init(score: Double, count: Int, source: ScoreSource = .igdb) {
+    public init(score: Double, count: Int, source: ScoreSource = .igdb, borrowedFrom: String? = nil) {
         self.score = score
         self.count = count
         self.source = source
+        self.borrowedFrom = borrowedFrom
+    }
+
+    /// Fewer ratings than this is too few to rank by, and few enough to borrow the Original's instead.
+    static let reliableCount = 10
+
+    /// The players' score a Game goes by at one source: its `own`, unless that has fewer than 10 ratings and its
+    /// Original's (`originals`, of the Original `named`) has more, when it's the Original's, borrowed.
+    public static func shown(own: CommunityScore?, originals: CommunityScore?, named name: String) -> CommunityScore? {
+        let ownCount = own?.count ?? 0
+        guard ownCount < reliableCount, let originals, originals.count > ownCount else { return own }
+        return CommunityScore(score: originals.score, count: originals.count, source: originals.source, borrowedFrom: name)
     }
 
     init?(_ score: JSONValue?, count: JSONValue?) {
@@ -97,11 +142,14 @@ public struct CommunityScore: Sendable, Equatable {
         self.init(score: score, count: count)
     }
 
-    /// How many `noun`s it averages and where from: "21 player ratings on IGDB".
-    public func countText(_ noun: String) -> String { "\(count) \(noun)\(count == 1 ? "" : "s") on \(source.rawValue)" }
+    /// How many `noun`s it averages and where from: "21 player ratings on IGDB", or for a Borrowed score "603 player
+    /// ratings of Resident Evil 2 on IGDB".
+    public func countText(_ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")\(borrowedFrom.map { " of \($0)" } ?? "") on \(source.rawValue)"
+    }
 
     /// Enough ratings to rank by: fewer than 10 is shown, but sorts with the unrated.
-    public var isReliable: Bool { count >= 10 }
+    public var isReliable: Bool { count >= Self.reliableCount }
     /// The score to rank by: nil, with the unrated, when it isn't reliable.
     var rankable: Double? { isReliable ? score : nil }
 
@@ -140,6 +188,20 @@ public struct CompanyCredit: Sendable, Equatable {
 }
 
 extension IGDBGame {
+    /// What it's a version of: the game it's an edition of, whatever its type, else its `parent_game` when it's a remaster
+    /// (9), an expanded game (10) or a port (11).
+    var original: Original? {
+        let versionOf = [9, 10, 11].contains(record["game_type"]?.int ?? 0) ? record["parent_game"] : nil
+        guard let parent = [record["version_parent"], versionOf].compactMap({ $0 }).first(where: { $0["id"]?.int != nil }),
+            let id = parent["id"]?.int
+        else { return nil }
+        return Original(
+            id: id, name: parent["name"]?.string ?? "Game \(id)",
+            playerScore: CommunityScore(parent["rating"], count: parent["rating_count"]),
+            platforms: (parent["platforms"]?.array ?? []).compactMap { ($0["id"]?.int ?? $0.int).map(Int64.init) },
+            releaseYear: IGDBGame.releaseYear(parent))
+    }
+
     public var facts: GameFacts {
         func names(_ field: String) -> [String] { (record[field]?.array ?? []).compactMap { $0["name"]?.string } }
         // IGDB has a main `franchise` and a `franchises` list, and some games fill only one.
@@ -190,6 +252,7 @@ extension IGDBGame {
         facts.expansion = expansionOf
         facts.expansionIDs = expansionIDs
         facts.alternativeNames = alternativeNames
+        facts.original = original
         return facts
     }
 }

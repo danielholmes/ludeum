@@ -140,7 +140,8 @@ struct GameDetailView: View {
                                 showReviewNotes: { showingReviewNotes = true })
                         }
                         CommunityScores(
-                            igdbPlayers: facts.playerScore, launchBoxPlayers: launchBoxScore, critics: facts.criticScore,
+                            igdbPlayers: facts.playerScore(ownOnly: game.ownScoresOnly), launchBoxPlayers: launchBoxScore,
+                            critics: facts.criticScore,
                             stacked: true)
                     }
                     IntentRow(
@@ -307,8 +308,9 @@ struct GameDetailView: View {
             guard let times = services.retroAchievementsTimes else { return }
             retroAchievementsTime = try? await times.time(of: id)
         }
-        // Found by its names and IGDB's facts for it, so again when it's renamed or linked to another.
-        .task(id: LaunchBoxScoreKey(name: game.name, facts: facts)) {
+        // Found by its names and IGDB's facts for it, so again when it's renamed or linked to another, and when it
+        // starts or stops borrowing its Original's.
+        .task(id: LaunchBoxScoreKey(name: game.name, facts: facts, ownScoresOnly: game.ownScoresOnly)) {
             launchBoxScore = nil
             guard let journal = services.journal, let launchBox = services.launchBox else { return }
             let (id, facts) = (id, facts)
@@ -322,7 +324,7 @@ struct GameDetailView: View {
         }
         .sheet(isPresented: $editingGame) {
             EditGameSheet(
-                services: services, game: game,
+                services: services, game: game, original: facts.original?.name,
                 canLink: services.gameSearch != nil && platform != nil,
                 link: { linking = true },
                 delete: {
@@ -969,6 +971,7 @@ struct GameDetailView: View {
 private struct LaunchBoxScoreKey: Equatable {
     let name: String
     let facts: GameFacts
+    let ownScoresOnly: Bool
 }
 
 /// Intent, Want to buy and Childhood on one row while they fit; else the checkboxes go under Intent, and when even

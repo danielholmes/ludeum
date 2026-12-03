@@ -182,6 +182,8 @@ public struct LibraryRow: Sendable, Equatable, Identifiable {
     public let intentSetAt: Date?
     public let childhood: Bool
     public let wantToBuy: Bool
+    /// Own scores only: its players' scores are never its Original's, borrowed.
+    public let ownScoresOnly: Bool
     /// Playing: a Playthrough in progress.
     public let isPlaying: Bool
     /// The latest start among its in-progress Playthroughs.
@@ -354,6 +356,7 @@ extension LudeumStore {
             }
         let sql = """
             SELECT g.id, g.platformId, g.igdbGameId, g.intent, g.intentSetAt, g.childhood, g.wantToBuy,
+                g.ownScoresOnly,
                 COALESCE(g.nameOverride, g.igdbName, g.name) AS displayName,
                 \(PlatformGroups.shownNameSQL(platformId: "g.platformId", name: "pl.name")) AS platformName,
                 r.rating AS currentRating,
@@ -378,7 +381,8 @@ extension LudeumStore {
                     id: row["id"], name: row["displayName"], platformId: row["platformId"], platformName: row["platformName"],
                     igdbGameId: row["igdbGameId"], rating: (row["currentRating"] as Int?).flatMap { Rating(tenths: $0) },
                     intent: (row["intent"] as String?).flatMap(Intent.init(rawValue:)), intentSetAt: row["intentSetAt"],
-                    childhood: row["childhood"], wantToBuy: row["wantToBuy"], isPlaying: row["playing"],
+                    childhood: row["childhood"], wantToBuy: row["wantToBuy"], ownScoresOnly: row["ownScoresOnly"],
+                    isPlaying: row["playing"],
                     playingSince: (row["playingSince"] as String?).flatMap(PartialDate.init),
                     outcomes: Set(((row["outcomes"] as String?) ?? "").split(separator: ",").compactMap { Outcome(rawValue: String($0)) }),
                     roms: LibraryROMState(hasROM: row["hasROM"], hasMissingROM: row["hasMissingROM"], archived: row["archived"]),
