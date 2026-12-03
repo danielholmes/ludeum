@@ -71,7 +71,7 @@ public struct GameFacts: Sendable, Equatable {
 }
 
 /// A game's Original: the IGDB game it's an edition of (IGDB's `version_parent`), else the one it's a port, a
-/// remaster or an expanded version of (`parent_game`), as its own record says of it. A remake has none, being another
+/// remaster or an expanded game of (`parent_game`), as its own record says of it. A remake has none, being another
 /// game, nor has an Expansion, which has a Base game.
 public struct Original: Sendable, Equatable {
     public let id: Int
@@ -188,9 +188,10 @@ public struct CompanyCredit: Sendable, Equatable {
 }
 
 extension IGDBGame {
-    /// What it's a version of: the game it's an edition of, whatever its type, else its `parent_game` when it's a remaster
-    /// (9), an expanded game (10) or a port (11).
+    /// What it's a version of: the game it's an edition of, else its `parent_game` when it's a remaster (9), an expanded
+    /// game (10) or a port (11). An Expansion has none, even one that's an edition of another.
     var original: Original? {
+        guard !isExpansion else { return nil }
         let versionOf = [9, 10, 11].contains(record["game_type"]?.int ?? 0) ? record["parent_game"] : nil
         guard let parent = [record["version_parent"], versionOf].compactMap({ $0 }).first(where: { $0["id"]?.int != nil }),
             let id = parent["id"]?.int

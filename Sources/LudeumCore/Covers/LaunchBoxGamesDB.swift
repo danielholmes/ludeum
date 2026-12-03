@@ -138,7 +138,7 @@ public final class LaunchBoxGamesDB: Sendable {
     /// one game matched by title as for its Screenshots, by the Game's names, else (only once they match nothing) IGDB's
     /// alternative names for it. A Game whose game has no ratings, or that matches nothing, is absent, unless it borrows
     /// its Original's (`CommunityScore.shown`): that of the one game the Original's name finds on the Platforms IGDB has
-    /// it on (the Game's own when IGDB names none), the one released nearest the Original's year, then the shortest
+    /// it on (the Game's own when IGDB names none LaunchBox has), the one released nearest the Original's year, then the shortest
     /// name, then the most rated.
     public func playerScores(_ games: [GameID: LaunchBoxLookup]) throws -> [GameID: CommunityScore] {
         try cache.db.read { db in
@@ -154,13 +154,13 @@ public final class LaunchBoxGamesDB: Sendable {
                 var originals: CommunityScore?
                 // Looked for only when it could be borrowed.
                 if let original = lookup.original, (own?.count ?? 0) < CommunityScore.reliableCount {
-                    let on = original.platforms.isEmpty ? [lookup.platform] : original.platforms
-                    let platforms = on.flatMap { Self.platforms[$0] ?? [] }
+                    var platforms = original.platforms.flatMap { Self.platforms[$0] ?? [] }
+                    if platforms.isEmpty { platforms = Self.platforms[lookup.platform] ?? [] }
                     originals = try Self.matches(db, platforms: platforms, titles: [original.name])
                         .min { a, b in
                             func rank(_ match: LaunchBoxGameMatch) -> (Int, Int, Int, Int, Int) {
-                                let (own, years, length, id) = Self.rank(match, original.releaseYear)
-                                return (own, years, length, -match.ratingCount, id)
+                                let (byOwnName, years, length, id) = Self.rank(match, original.releaseYear)
+                                return (byOwnName, years, length, -match.ratingCount, id)
                             }
                             return rank(a) < rank(b)
                         }?.score
@@ -356,7 +356,7 @@ struct LaunchBoxGameMatch: Sendable {
     let rating: Double?
     let ratingCount: Int
 
-    /// Its community rating out of 100; nil with no ratings.
+    /// LaunchBox's players' score for it, its rating out of 100; nil with no ratings.
     var score: CommunityScore? {
         guard let rating, ratingCount > 0 else { return nil }
         return CommunityScore(score: rating * 20, count: ratingCount, source: .launchBox)

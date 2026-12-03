@@ -253,7 +253,7 @@ struct EditGameSheet: View {
             Section("Cover") {
                 CoverEditor(services: services, game: game.id, name: game.name)
             }
-            if let original, !game.isBundle {
+            if let original {
                 Section {
                     Toggle("Own scores only", isOn: $ownScoresOnly)
                     Text(

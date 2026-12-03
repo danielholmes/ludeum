@@ -14,14 +14,14 @@ import Testing
     }
 
     /// What IGDB's record of a game says of the game it's a version of.
-    static func parent(_ id: Int, _ name: String, rating: Double? = nil, count: Int? = nil, platforms: [Int] = [], released: Int? = nil)
+    static func original(_ id: Int, _ name: String, rating: Double? = nil, count: Int? = nil, platforms: [Int] = [], released: Int? = nil)
         -> [String: Any]
     {
-        var parent: [String: Any] = ["id": id, "name": name, "platforms": platforms]
-        if let rating { parent["rating"] = rating }
-        if let count { parent["rating_count"] = count }
-        if let released { parent["first_release_date"] = released }
-        return parent
+        var original: [String: Any] = ["id": id, "name": name, "platforms": platforms]
+        if let rating { original["rating"] = rating }
+        if let count { original["rating_count"] = count }
+        if let released { original["first_release_date"] = released }
+        return original
     }
 
     @discardableResult func add(_ id: Int, _ name: String, _ fields: [String: Any] = [:]) throws -> GameID {
@@ -35,7 +35,7 @@ import Testing
     }
 
     @Test func theOriginalIsWhatAnExpandedGameAPortARemasterOrAnEditionIsAVersionOf() async throws {
-        let original = Self.parent(2, "Resident Evil 2", rating: 84.2, count: 603, platforms: [7, 6], released: 885_340_800)
+        let original = Self.original(2, "Resident Evil 2", rating: 84.2, count: 603, platforms: [7, 6], released: 885_340_800)
         h.internet.addGame(10, "Resident Evil 2: Dual Shock Ver.", fields: ["game_type": 10, "parent_game": original])
         h.internet.addGame(11, "Resident Evil 2", fields: ["game_type": 11, "parent_game": original])
         h.internet.addGame(12, "Resident Evil 2 HD", fields: ["game_type": 9, "parent_game": original])
@@ -44,22 +44,23 @@ import Testing
         h.internet.addGame(15, "Resident Evil 2: Extreme Battle", fields: ["game_type": 2, "parent_game": original])
         h.internet.addGame(16, "Resident Evil 2 Beta", fields: ["game_type": 12, "parent_game": original])
         h.internet.addGame(17, "Resident Evil 3: Nemesis")
+        h.internet.addGame(18, "Extreme Battle: Gold", fields: ["game_type": 2, "version_parent": original])
 
-        let facts = try await LibraryFacts(igdb: h.igdb).byGame([10, 11, 12, 13, 14, 15, 16, 17])
+        let facts = try await LibraryFacts(igdb: h.igdb).byGame([10, 11, 12, 13, 14, 15, 16, 17, 18])
 
         let expected = Original(
             id: 2, name: "Resident Evil 2", playerScore: CommunityScore(score: 84.2, count: 603), platforms: [7, 6], releaseYear: 1998)
         for version in [10, 11, 12, 13] as [Int64] { #expect(facts[version]?.original == expected) }
         // A remake is another game, an Expansion has a Base game, and a fork is nobody's version.
-        for other in [14, 15, 16, 17] as [Int64] { #expect(facts[other]?.original == nil) }
+        for other in [14, 15, 16, 17, 18] as [Int64] { #expect(facts[other]?.original == nil) }
     }
 
     @Test func anEditionsOriginalIsWhatItsAnEditionOfBeforeWhatThatIsAVersionOf() async throws {
         h.internet.addGame(
             10, "Resident Evil 4: Wii Edition (Platinum)",
             fields: [
-                "game_type": 11, "parent_game": Self.parent(2, "Resident Evil 4", rating: 87, count: 1692),
-                "version_parent": Self.parent(3, "Resident Evil 4: Wii Edition", rating: 85, count: 35),
+                "game_type": 11, "parent_game": Self.original(2, "Resident Evil 4", rating: 87, count: 1692),
+                "version_parent": Self.original(3, "Resident Evil 4: Wii Edition", rating: 85, count: 35),
             ])
 
         let facts = try await h.igdb.facts(igdbGameId: 10)
@@ -86,20 +87,20 @@ import Testing
     }
 
     @Test func aGameWithFewerThanTenRatingsBorrowsItsOriginalsWhenThatHasMore() async throws {
-        let re2 = Self.parent(2, "Resident Evil 2", rating: 84.2, count: 603)
+        let re2 = Self.original(2, "Resident Evil 2", rating: 84.2, count: 603)
         try add(10, "Dual Shock Ver.", ["game_type": 10, "parent_game": re2])
         try add(11, "Nine of Its Own", ["game_type": 10, "parent_game": re2, "rating": 50.0, "rating_count": 9])
         try add(12, "Ten of Its Own", ["game_type": 10, "parent_game": re2, "rating": 50.0, "rating_count": 10])
         try add(
             13, "More Than Its Original",
-            ["game_type": 11, "parent_game": Self.parent(3, "Obscure", rating: 90, count: 4), "rating": 60.0, "rating_count": 5])
+            ["game_type": 11, "parent_game": Self.original(3, "Obscure", rating: 90, count: 4), "rating": 60.0, "rating_count": 5])
         try add(
             14, "As Many As Its Original",
-            ["game_type": 11, "parent_game": Self.parent(3, "Obscure", rating: 90, count: 5), "rating": 60.0, "rating_count": 5])
-        try add(15, "Unrated Original", ["game_type": 11, "parent_game": Self.parent(4, "Nobody Rated")])
+            ["game_type": 11, "parent_game": Self.original(3, "Obscure", rating: 90, count: 5), "rating": 60.0, "rating_count": 5])
+        try add(15, "Unrated Original", ["game_type": 11, "parent_game": Self.original(4, "Nobody Rated")])
         try add(
             16, "Barely Rated Original",
-            ["game_type": 11, "parent_game": Self.parent(3, "Obscure", rating: 90, count: 4), "rating": 60.0, "rating_count": 3])
+            ["game_type": 11, "parent_game": Self.original(3, "Obscure", rating: 90, count: 4), "rating": 60.0, "rating_count": 3])
 
         let rows = Dictionary(uniqueKeysWithValues: try await rows().map { ($0.name, $0.igdbPlayerScore) })
 
@@ -117,7 +118,7 @@ import Testing
     }
 
     @Test func aBorrowedScoreRanksLikeAGamesOwn() async throws {
-        try add(10, "Dual Shock Ver.", ["game_type": 10, "parent_game": Self.parent(2, "Resident Evil 2", rating: 84.2, count: 603)])
+        try add(10, "Dual Shock Ver.", ["game_type": 10, "parent_game": Self.original(2, "Resident Evil 2", rating: 84.2, count: 603)])
         try add(11, "Better", ["rating": 90.0, "rating_count": 20])
         try add(12, "Worse", ["rating": 70.0, "rating_count": 20])
         try add(13, "Unrated")
@@ -128,7 +129,7 @@ import Testing
     }
 
     @Test func aGameSetToOwnScoresOnlyNeverBorrows() async throws {
-        let id = try add(10, "Resident Evil", ["game_type": 11, "parent_game": Self.parent(2, "Resident Evil", rating: 78, count: 450)])
+        let id = try add(10, "Resident Evil", ["game_type": 11, "parent_game": Self.original(2, "Resident Evil", rating: 78, count: 450)])
         #expect(try j.journal.game(id).ownScoresOnly == false)
 
         try j.journal.setOwnScoresOnly(id, true)
@@ -160,10 +161,10 @@ import Testing
     }
 
     @Test func launchBoxsScoreIsBorrowedFromTheOriginalFoundByItsNameOnItsPlatforms() async throws {
-        let half = Self.parent(2, "Half-Life", platforms: [6, 8], released: 911_433_600)
+        let half = Self.original(2, "Half-Life", platforms: [6, 8], released: 911_433_600)
         try add(10, "Half-Life: Game of the Year Edition", ["version_parent": half])
-        try add(11, "Max Payne Advance", ["game_type": 11, "parent_game": Self.parent(3, "Max Payne", platforms: [6])])
-        try add(12, "Tekken 3 Plus", ["game_type": 10, "parent_game": Self.parent(4, "Tekken 3", platforms: [7])])
+        try add(11, "Max Payne Advance", ["game_type": 11, "parent_game": Self.original(3, "Max Payne", platforms: [6])])
+        try add(12, "Tekken 3 Plus", ["game_type": 10, "parent_game": Self.original(4, "Tekken 3", platforms: [7])])
         h.internet.setLaunchBox([
             // Nothing of the edition's own, and the original is on another Platform.
             launchBoxGame(1, "Half-Life", "Windows", released: "1998-11-19", rating: "4.5", count: "300"),
@@ -187,7 +188,7 @@ import Testing
     }
 
     @Test func launchBoxsOriginalIsTheOneNearestItsYearThenTheMostRated() async throws {
-        let re2 = Self.parent(2, "Resident Evil 2", platforms: [7, 6, 4], released: 885_340_800)
+        let re2 = Self.original(2, "Resident Evil 2", platforms: [7, 6, 4], released: 885_340_800)
         try add(10, "Resident Evil 2: Dual Shock Ver.", ["game_type": 10, "parent_game": re2])
         h.internet.setLaunchBox([
             launchBoxGame(1, "Resident Evil 2", "Windows", released: "1998-02-01", rating: "4.5", count: "132"),
@@ -214,8 +215,8 @@ import Testing
     }
 
     @Test func launchBoxsScoreIsntBorrowedWhenTheOriginalsHasNoMoreOrTheGameIsSetToOwnScoresOnly() async throws {
-        let id = try add(10, "Tekken 3 Plus", ["game_type": 10, "parent_game": Self.parent(4, "Tekken 3", platforms: [7])])
-        try add(11, "Tekken 3", ["game_type": 11, "parent_game": Self.parent(4, "Tekken 3", platforms: [7])])
+        let id = try add(10, "Tekken 3 Plus", ["game_type": 10, "parent_game": Self.original(4, "Tekken 3", platforms: [7])])
+        try add(11, "Tekken 3", ["game_type": 11, "parent_game": Self.original(4, "Tekken 3", platforms: [7])])
         h.internet.setLaunchBox([launchBoxGame(5, "Tekken 3", "Sony Playstation", rating: "4.5", count: "5")])
         try j.journal.setOwnScoresOnly(id, true)
 
